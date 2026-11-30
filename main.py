@@ -3,6 +3,7 @@ import tkinter as tk
 from tkinter import ttk, messagebox
 import time
 import math
+import winsound
 
 # Application colors
 BG = "#10141F"
@@ -45,6 +46,7 @@ class TimerCard(tk.Frame):
         self.after_id = None
         self.deadline = None
         self.on_remove = on_remove
+        self.alarm_enabled = tk.BooleanVar(value=True)
 
         self.create_widgets()
         self.name_entry.insert(0, name)
@@ -176,6 +178,21 @@ class TimerCard(tk.Frame):
         )
 
         self.progress_label.pack()
+        # Alarm control
+        alarm_checkbox = tk.Checkbutton(
+            self,
+            text="Enable sound alarm",
+            variable=self.alarm_enabled,
+            font=("Segoe UI", 10),
+            bg=PANEL,
+            fg=WHITE,
+            selectcolor=BG,
+            activebackground=PANEL,
+            activeforeground=WHITE,
+            cursor="hand2"
+        )
+
+        alarm_checkbox.pack(pady=5)
 
         # Timer controls
         controls = tk.Frame(self, bg=PANEL)
@@ -233,6 +250,53 @@ class TimerCard(tk.Frame):
             self.running = False
             self.deadline = None
             self.timer_label.config(fg="#EF4444")
+            self.show_alarm()
+    def show_alarm(self):
+
+        timer_name = self.name_entry.get().strip() or "Timer"
+
+        # Play alarm sound
+        if self.alarm_enabled.get():
+            try:
+                winsound.PlaySound(
+                    "SystemExclamation",
+                    winsound.SND_ALIAS | winsound.SND_ASYNC
+                )
+            except RuntimeError:
+                self.bell()
+
+        # Create notification window
+        notification = tk.Toplevel(self)
+        notification.title("MultiTimer Pro - Alarm")
+        notification.geometry("380x200")
+        notification.configure(bg=BG)
+        notification.resizable(False, False)
+        notification.attributes("-topmost", True)
+
+        tk.Label(
+            notification,
+            text="Time's Up!",
+            font=("Segoe UI", 22, "bold"),
+            fg="#FBBF24",
+            bg=BG
+        ).pack(pady=20)
+
+        tk.Label(
+            notification,
+            text=f"{timer_name} has completed.",
+            font=("Segoe UI", 12),
+            fg=WHITE,
+            bg=BG,
+            wraplength=340
+        ).pack()
+
+        create_button(
+            notification,
+            "OK",
+            notification.destroy,
+            BLUE,
+            12
+        ).pack(pady=20, ipady=5)
 
     def start_timer(self):
 
