@@ -1,6 +1,8 @@
 
 import tkinter as tk
-from tkinter import messagebox, ttk
+from tkinter import ttk, messagebox
+import time
+import math
 
 # Application colors
 BG = "#10141F"
@@ -8,191 +10,15 @@ PANEL = "#1C2434"
 WHITE = "#FFFFFF"
 MUTED = "#94A3B8"
 BLUE = "#2563EB"
-
-# Application settings
-app = tk.Tk()
-app.title("MultiTimer Pro")
-app.geometry("900x680")
-app.minsize(600, 630)
-app.configure(bg=BG)
-
-# Timer settings
-initial_seconds = 300
-remaining_seconds = initial_seconds
-running = False
-after_id = None
-
-# Application title
-title = tk.Label(
-    app,
-    text="MultiTimer Pro",
-    font=("Segoe UI", 28, "bold"),
-    fg=WHITE,
-    bg=BG
-)
-title.pack(pady=20)
-
-# Duration inputs
-input_frame = tk.Frame(app, bg=BG)
-input_frame.pack(pady=5)
+BORDER = "#334155"
 
 
-def create_input(label, default, column):
-    tk.Label(
-        input_frame,
-        text=label,
-        font=("Segoe UI", 12),
-        fg=MUTED,
-        bg=BG
-    ).grid(row=0, column=column, pady=5)
-
-    entry = tk.Entry(
-        input_frame,
-        font=("Segoe UI", 22),
-        width=5,
-        justify="center",
-        bg=PANEL,
-        fg=WHITE,
-        insertbackground=WHITE,
-        relief="flat"
-    )
-
-    entry.insert(0, default)
-    entry.grid(row=1, column=column, padx=10, ipady=5)
-
-    return entry
-
-
-hours_entry = create_input("Hours", "00", 0)
-minutes_entry = create_input("Minutes", "05", 1)
-seconds_entry = create_input("Seconds", "00", 2)
-
-
-def update_display():
-    hours, remainder = divmod(remaining_seconds, 3600)
-    minutes, seconds = divmod(remainder, 60)
-
-    timer_label.config(
-        text=f"{hours:02d}:{minutes:02d}:{seconds:02d}"
-    )
-
-    percentage = remaining_seconds / initial_seconds * 100
-
-    progress_bar["value"] = percentage
-
-    progress_label.config(
-        text=f"{percentage:.0f}% remaining"
-    )
-
-
-def countdown():
-    global remaining_seconds, running, after_id
-
-    after_id = None
-
-    if not running:
-        return
-
-    remaining_seconds -= 1
-    update_display()
-
-    if remaining_seconds > 0:
-        after_id = app.after(1000, countdown)
-    else:
-        running = False
-        timer_label.config(fg="#EF4444")
-
-
-def start_timer():
-    global running, after_id
-
-    if not running and remaining_seconds > 0:
-        running = True
-        timer_label.config(fg=WHITE)
-        after_id = app.after(1000, countdown)
-
-
-def pause_timer():
-    global running, after_id
-
-    running = False
-
-    if after_id is not None:
-        app.after_cancel(after_id)
-        after_id = None
-
-
-def reset_timer():
-    global remaining_seconds
-
-    pause_timer()
-    remaining_seconds = initial_seconds
-    timer_label.config(fg=WHITE)
-    update_display()
-
-
-def set_timer():
-    global initial_seconds, remaining_seconds
-
-    try:
-        hours = int(hours_entry.get())
-        minutes = int(minutes_entry.get())
-        seconds = int(seconds_entry.get())
-
-        if not 0 <= hours <= 99:
-            raise ValueError
-
-        if not 0 <= minutes <= 59:
-            raise ValueError
-
-        if not 0 <= seconds <= 59:
-            raise ValueError
-
-        total = hours * 3600 + minutes * 60 + seconds
-
-        if total <= 0:
-            raise ValueError
-
-    except ValueError:
-        messagebox.showerror(
-            "Invalid Duration",
-            "Enter a valid duration.\n"
-            "Hours: 0-99\n"
-            "Minutes and seconds: 0-59\n"
-            "Duration must be greater than zero."
-        )
-        return
-
-    pause_timer()
-
-    initial_seconds = total
-    remaining_seconds = total
-
-    timer_label.config(fg=WHITE)
-    update_display()
-
-
-def set_preset(total_minutes):
-    hours, minutes = divmod(total_minutes, 60)
-
-    for entry, value in (
-        (hours_entry, hours),
-        (minutes_entry, minutes),
-        (seconds_entry, 0)
-    ):
-        entry.delete(0, tk.END)
-        entry.insert(0, f"{value:02d}")
-
-    set_timer()
-
-
-# Reusable button function
-def create_button(parent, text, command, color, width=10):
-    button = tk.Button(
+def create_button(parent, text, command, color, width=8):
+    return tk.Button(
         parent,
         text=text,
         command=command,
-        font=("Segoe UI", 12, "bold"),
+        font=("Segoe UI", 10, "bold"),
         bg=color,
         fg=WHITE,
         activebackground=color,
@@ -202,95 +28,503 @@ def create_button(parent, text, command, color, width=10):
         width=width
     )
 
-    return button
+
+class TimerCard(tk.Frame):
+
+    def __init__(self, parent, name, on_remove):
+        super().__init__(
+            parent,
+            bg=PANEL,
+            padx=15,
+            pady=12
+        )
+
+        self.initial_seconds = 300
+        self.remaining_seconds = 300
+        self.running = False
+        self.after_id = None
+        self.deadline = None
+        self.on_remove = on_remove
+
+        self.create_widgets()
+        self.name_entry.insert(0, name)
+        self.update_display()
+
+    def create_widgets(self):
+
+        # Timer name
+        header = tk.Frame(self, bg=PANEL)
+        header.pack(fill="x", pady=(0, 10))
+
+        self.name_entry = tk.Entry(
+            header,
+            font=("Segoe UI", 13, "bold"),
+            bg=PANEL,
+            fg=WHITE,
+            insertbackground=WHITE,
+            relief="flat"
+        )
+
+        self.name_entry.pack(
+            side="left",
+            fill="x",
+            expand=True
+        )
+
+        create_button(
+            header,
+            "Delete",
+            self.remove_timer,
+            "#991B1B",
+            6
+        ).pack(side="right")
+
+        # Duration inputs
+        input_frame = tk.Frame(self, bg=PANEL)
+        input_frame.pack(pady=5)
+
+        self.entries = []
+
+        for column, (label, value) in enumerate([
+            ("Hours", "00"),
+            ("Minutes", "05"),
+            ("Seconds", "00")
+        ]):
+
+            tk.Label(
+                input_frame,
+                text=label,
+                font=("Segoe UI", 10),
+                fg=MUTED,
+                bg=PANEL
+            ).grid(row=0, column=column)
+
+            entry = tk.Entry(
+                input_frame,
+                font=("Segoe UI", 16),
+                width=5,
+                justify="center",
+                bg=BG,
+                fg=WHITE,
+                insertbackground=WHITE,
+                relief="flat"
+            )
+
+            entry.insert(0, value)
+            entry.grid(
+                row=1,
+                column=column,
+                padx=5,
+                pady=5,
+                ipady=4
+            )
+
+            self.entries.append(entry)
+
+        create_button(
+            self,
+            "Set Timer",
+            self.set_timer,
+            BORDER,
+            15
+        ).pack(pady=5)
+
+        # Quick presets
+        preset_frame = tk.Frame(self, bg=PANEL)
+        preset_frame.pack(pady=8)
+
+        for minutes in [1, 5, 15, 30, 60]:
+            create_button(
+                preset_frame,
+                f"{minutes}m",
+                lambda value=minutes: self.set_preset(value),
+                BORDER,
+                5
+            ).pack(side="left", padx=2, ipady=3)
+
+        # Countdown display
+        self.timer_label = tk.Label(
+            self,
+            text="00:05:00",
+            font=("Segoe UI", 36, "bold"),
+            fg=WHITE,
+            bg=PANEL
+        )
+
+        self.timer_label.pack(pady=8)
+
+        # Progress bar
+        self.progress_bar = ttk.Progressbar(
+            self,
+            style="Timer.Horizontal.TProgressbar",
+            mode="determinate",
+            maximum=100
+        )
+
+        self.progress_bar.pack(
+            fill="x",
+            padx=10,
+            pady=5
+        )
+
+        self.progress_label = tk.Label(
+            self,
+            text="100% remaining",
+            font=("Segoe UI", 10),
+            fg=MUTED,
+            bg=PANEL
+        )
+
+        self.progress_label.pack()
+
+        # Timer controls
+        controls = tk.Frame(self, bg=PANEL)
+        controls.pack(pady=12)
+
+        create_button(
+            controls, "Start", self.start_timer, BLUE
+        ).pack(side="left", padx=4, ipady=5)
+
+        create_button(
+            controls, "Pause", self.pause_timer, "#D97706"
+        ).pack(side="left", padx=4, ipady=5)
+
+        create_button(
+            controls, "Reset", self.reset_timer, "#DC2626"
+        ).pack(side="left", padx=4, ipady=5)
+
+    def update_display(self):
+
+        total_seconds = math.ceil(self.remaining_seconds)
+
+        hours, remainder = divmod(total_seconds, 3600)
+        minutes, seconds = divmod(remainder, 60)
+
+        self.timer_label.config(
+            text=f"{hours:02d}:{minutes:02d}:{seconds:02d}"
+        )
+
+        percentage = (
+            self.remaining_seconds / self.initial_seconds * 100
+        )
+
+        self.progress_bar["value"] = percentage
+
+        self.progress_label.config(
+            text=f"{percentage:.0f}% remaining"
+        )
+
+    def countdown(self):
+
+        self.after_id = None
+
+        if not self.running:
+            return
+
+        self.remaining_seconds = max(
+            0, self.deadline - time.monotonic()
+        )
+
+        self.update_display()
+
+        if self.remaining_seconds > 0:
+            self.after_id = self.after(100, self.countdown)
+        else:
+            self.running = False
+            self.deadline = None
+            self.timer_label.config(fg="#EF4444")
+
+    def start_timer(self):
+
+        if self.running or self.remaining_seconds <= 0:
+            return
+
+        self.running = True
+
+        self.deadline = (
+            time.monotonic() + self.remaining_seconds
+        )
+
+        self.timer_label.config(fg=WHITE)
+        self.countdown()
+
+    def pause_timer(self):
+
+        if self.running:
+            self.remaining_seconds = max(
+                0, self.deadline - time.monotonic()
+            )
+
+        self.running = False
+        self.deadline = None
+
+        if self.after_id is not None:
+            self.after_cancel(self.after_id)
+            self.after_id = None
+
+        self.update_display()
+
+        if self.remaining_seconds <= 0:
+            self.timer_label.config(fg="#EF4444")
+
+    def reset_timer(self):
+
+        self.pause_timer()
+
+        self.remaining_seconds = self.initial_seconds
+
+        self.timer_label.config(fg=WHITE)
+        self.update_display()
+
+    def set_timer(self):
+
+        try:
+            hours, minutes, seconds = [
+                int(entry.get()) for entry in self.entries
+            ]
+
+            if not 0 <= hours <= 99:
+                raise ValueError
+
+            if not 0 <= minutes <= 59:
+                raise ValueError
+
+            if not 0 <= seconds <= 59:
+                raise ValueError
+
+            total = hours * 3600 + minutes * 60 + seconds
+
+            if total <= 0:
+                raise ValueError
+
+        except ValueError:
+            messagebox.showerror(
+                "Invalid Duration",
+                "Enter a valid duration.\n"
+                "Hours: 0-99\n"
+                "Minutes and seconds: 0-59\n"
+                "Duration must be greater than zero.",
+                parent=self
+            )
+            return
+
+        self.pause_timer()
+
+        self.initial_seconds = total
+        self.remaining_seconds = total
+
+        self.timer_label.config(fg=WHITE)
+        self.update_display()
+
+    def set_preset(self, total_minutes):
+
+        hours, minutes = divmod(total_minutes, 60)
+
+        for entry, value in zip(
+            self.entries,
+            [hours, minutes, 0]
+        ):
+            entry.delete(0, tk.END)
+            entry.insert(0, f"{value:02d}")
+
+        self.set_timer()
+
+    def remove_timer(self):
+
+        self.pause_timer()
+        self.on_remove(self)
 
 
-# Set Timer button
-create_button(
-    app, "Set Timer", set_timer, "#334155", 15
-).pack(pady=12)
+class MultiTimerApp(tk.Tk):
 
-# Quick presets
-tk.Label(
-    app,
-    text="QUICK PRESETS",
-    font=("Segoe UI", 10, "bold"),
-    fg=MUTED,
-    bg=BG
-).pack(pady=5)
+    def __init__(self):
+        super().__init__()
 
-preset_frame = tk.Frame(app, bg=BG)
-preset_frame.pack(pady=5)
+        self.title("MultiTimer Pro")
+        self.geometry("1000x760")
+        self.minsize(850, 550)
+        self.configure(bg=BG)
 
-for minutes in [1, 5, 15, 30, 60]:
-    create_button(
-        preset_frame,
-        f"{minutes} min",
-        lambda value=minutes: set_preset(value),
-        PANEL,
-        7
-    ).pack(side="left", padx=4, ipady=4)
+        self.timers = []
+        self.timer_count = 0
+        self.max_timers = 6
 
-# Timer display
-timer_label = tk.Label(
-    app,
-    text="00:05:00",
-    font=("Segoe UI", 64, "bold"),
-    fg=WHITE,
-    bg=BG
-)
-timer_label.pack(pady=15)
+        self.create_styles()
+        self.create_layout()
 
-# Progress bar style
-style = ttk.Style()
-style.theme_use("clam")
+        # Initial timers
+        self.add_timer()
+        self.add_timer()
 
-style.configure(
-    "Timer.Horizontal.TProgressbar",
-    troughcolor="#334155",
-    background="#3B82F6",
-    bordercolor=BG,
-    lightcolor="#3B82F6",
-    darkcolor="#3B82F6",
-    thickness=10
-)
+    def create_styles(self):
 
-# Progress bar
-progress_bar = ttk.Progressbar(
-    app,
-    style="Timer.Horizontal.TProgressbar",
-    orient="horizontal",
-    mode="determinate",
-    maximum=100
-)
+        style = ttk.Style(self)
+        style.theme_use("clam")
 
-progress_bar.pack(fill="x", padx=100, pady=5)
+        style.configure(
+            "Timer.Horizontal.TProgressbar",
+            troughcolor=BORDER,
+            background="#3B82F6",
+            bordercolor=PANEL,
+            lightcolor="#3B82F6",
+            darkcolor="#3B82F6",
+            thickness=8
+        )
 
-progress_label = tk.Label(
-    app,
-    text="100% remaining",
-    font=("Segoe UI", 11),
-    fg=MUTED,
-    bg=BG
-)
-progress_label.pack(pady=5)
+    def create_layout(self):
 
-# Timer controls
-button_frame = tk.Frame(app, bg=BG)
-button_frame.pack(pady=20)
+        # Application header
+        header = tk.Frame(self, bg=BG)
+        header.pack(fill="x", padx=25, pady=20)
 
-create_button(
-    button_frame, "Start", start_timer, BLUE
-).pack(side="left", padx=8, ipady=6)
+        tk.Label(
+            header,
+            text="MultiTimer Pro",
+            font=("Segoe UI", 25, "bold"),
+            fg=WHITE,
+            bg=BG
+        ).pack(side="left")
 
-create_button(
-    button_frame, "Pause", pause_timer, "#D97706"
-).pack(side="left", padx=8, ipady=6)
+        create_button(
+            header,
+            "+ Add Timer",
+            self.add_timer,
+            BLUE,
+            14
+        ).pack(side="right", ipady=7)
 
-create_button(
-    button_frame, "Reset", reset_timer, "#DC2626"
-).pack(side="left", padx=8, ipady=6)
+        # Footer
+        footer = tk.Frame(self, bg=BG)
+        footer.pack(side="bottom", fill="x", padx=25, pady=12)
 
-# Initialize and start application
-update_display()
-app.mainloop()
+        tk.Label(
+            footer,
+            text="Multi-Timer Dashboard",
+            font=("Segoe UI", 10),
+            fg=MUTED,
+            bg=BG
+        ).pack(side="left")
+
+        self.status_label = tk.Label(
+            footer,
+            text="0 / 6 Timers",
+            font=("Segoe UI", 10),
+            fg="#4ADE80",
+            bg=BG
+        )
+
+        self.status_label.pack(side="right")
+
+        # Scrollable timer area
+        container = tk.Frame(self, bg=BG)
+        container.pack(fill="both", expand=True, padx=15)
+
+        self.canvas = tk.Canvas(
+            container,
+            bg=BG,
+            highlightthickness=0
+        )
+
+        scrollbar = ttk.Scrollbar(
+            container,
+            orient="vertical",
+            command=self.canvas.yview
+        )
+
+        scrollbar.pack(side="right", fill="y")
+
+        self.canvas.pack(
+            side="left",
+            fill="both",
+            expand=True
+        )
+
+        self.canvas.configure(
+            yscrollcommand=scrollbar.set
+        )
+
+        self.timer_frame = tk.Frame(self.canvas, bg=BG)
+
+        self.window_id = self.canvas.create_window(
+            (0, 0),
+            window=self.timer_frame,
+            anchor="nw"
+        )
+
+        self.timer_frame.bind(
+            "<Configure>",
+            self.update_scroll_region
+        )
+
+        self.canvas.bind(
+            "<Configure>",
+            self.resize_timer_area
+        )
+
+        for column in range(2):
+            self.timer_frame.grid_columnconfigure(
+                column,
+                weight=1,
+                uniform="timer"
+            )
+
+    def update_scroll_region(self, event):
+        self.canvas.configure(
+            scrollregion=self.canvas.bbox("all")
+        )
+
+    def resize_timer_area(self, event):
+        self.canvas.itemconfigure(
+            self.window_id,
+            width=event.width
+        )
+
+    def add_timer(self):
+
+        if len(self.timers) >= self.max_timers:
+            messagebox.showinfo(
+                "Timer Limit",
+                "You can add up to 6 timers.",
+                parent=self
+            )
+            return
+
+        self.timer_count += 1
+
+        timer = TimerCard(
+            self.timer_frame,
+            f"Timer {self.timer_count:02d}",
+            self.remove_timer
+        )
+
+        self.timers.append(timer)
+        self.refresh_layout()
+
+    def remove_timer(self, timer):
+
+        self.timers.remove(timer)
+        timer.destroy()
+
+        self.refresh_layout()
+
+    def refresh_layout(self):
+
+        for index, timer in enumerate(self.timers):
+
+            timer.grid(
+                row=index // 2,
+                column=index % 2,
+                padx=8,
+                pady=8,
+                sticky="nsew"
+            )
+
+        self.status_label.config(
+            text=f"{len(self.timers)} / {self.max_timers} Timers"
+        )
+
+
+# Application entry point
+if __name__ == "__main__":
+    app = MultiTimerApp()
+    app.mainloop()
