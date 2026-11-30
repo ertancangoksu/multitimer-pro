@@ -4,6 +4,8 @@ from tkinter import ttk, messagebox
 import time
 import math
 import winsound
+import json
+from pathlib import Path
 
 # Application colors
 BG = "#10141F"
@@ -12,6 +14,9 @@ WHITE = "#FFFFFF"
 MUTED = "#94A3B8"
 BLUE = "#2563EB"
 BORDER = "#334155"
+# Settings file location
+SETTINGS_DIR = Path.home() / ".multitimer-pro"
+SETTINGS_FILE = SETTINGS_DIR / "settings.json"
 
 
 def create_button(parent, text, command, color, width=8):
@@ -392,7 +397,51 @@ class TimerCard(tk.Frame):
             entry.insert(0, f"{value:02d}")
 
         self.set_timer()
+    def restore_timer_data(self, data):
 
+        self.pause_timer()
+
+        self.name_entry.delete(0, tk.END)
+        self.name_entry.insert(0, data["name"])
+
+        self.initial_seconds = data["initial_seconds"]
+        self.remaining_seconds = data["remaining_seconds"]
+
+        self.alarm_enabled.set(data["alarm_enabled"])
+
+        hours, remainder = divmod(self.initial_seconds, 3600)
+        minutes, seconds = divmod(remainder, 60)
+
+        for entry, value in zip(
+            self.entries,
+            [hours, minutes, seconds]
+        ):
+            entry.delete(0, tk.END)
+            entry.insert(0, f"{value:02d}")
+
+        if self.remaining_seconds <= 0:
+            self.timer_label.config(fg="#EF4444")
+        else:
+            self.timer_label.config(fg=WHITE)
+
+        self.update_display()
+        
+    def get_timer_data(self):
+
+        remaining = self.remaining_seconds
+
+        if self.running and self.deadline is not None:
+            remaining = max(
+                0, self.deadline - time.monotonic()
+            )
+
+        return {
+            "name": self.name_entry.get(),
+            "initial_seconds": self.initial_seconds,
+            "remaining_seconds": remaining,
+            "alarm_enabled": self.alarm_enabled.get()
+        }
+    
     def remove_timer(self):
 
         self.pause_timer()
@@ -416,9 +465,13 @@ class MultiTimerApp(tk.Tk):
         self.create_styles()
         self.create_layout()
 
-        # Initial timers
-        self.add_timer()
-        self.add_timer()
+        # Load saved timers or create default timers
+        if not self.load_settings():
+            self.add_timer()
+            self.add_timer()
+
+        # Save settings when closing the application
+        self.protocol("WM_DELETE_WINDOW", self.on_close)
 
     def create_styles(self):
 
@@ -571,6 +624,97 @@ class MultiTimerApp(tk.Tk):
 
         self.refresh_layout()
 
+    def load_settings(self):
+
+        if not SETTINGS_FILE.exists():
+            return False
+
+        try:
+            with SETTINGS_FILE.open("r", encoding="utf-8") as file:
+                data = json.load(file)
+
+            saved_timers = data["timers"]
+            saved_count = data["timer_count"]
+
+            if not isinstance(saved_timers, list):
+                raise ValueError("Invalid timer list.")
+
+            if len(saved_timers) > self.max_timers:
+                raise ValueError("Timer limit exceeded.")
+
+            if type(saved_count) is not int or saved_count < 0:
+                raise ValueError("Invalid timer count.")
+
+            for item in saved_timers:
+
+                if not isinstance(item["name"], str):
+                    raise ValueError("Invalid timer name.")
+
+                initial = item["initial_seconds"]
+                remaining = item["remaining_seconds"]
+
+                if type(initial) is not int or not 1 <= initial <= 359999:
+                    raise ValueError("Invalid duration.")
+
+                if type(remaining) not in (int, float):
+                    raise ValueError("Invalid remaining time.")
+
+                if not 0 <= remaining <= initial:
+                    raise ValueError("Invalid remaining time.")
+
+                if type(item["alarm_enabled"]) is not bool:
+                    raise ValueError("Invalid alarm setting.")
+
+        except (OSError, ValueError, KeyError, TypeError) as error:
+
+            messagebox.showwarning(
+                "Load Error",
+                f"Could not load settings:\n{error}",
+                parent=self
+            )
+
+            return False
+
+        for item in saved_timers:
+            self.add_timer()
+            self.timers[-1].restore_timer_data(item)
+
+        self.timer_count = max(saved_count, len(self.timers))
+
+        return True
+
+
+    def save_settings(self):
+
+        data = {
+            "timer_count": self.timer_count,
+            "timers": [
+                timer.get_timer_data()
+                for timer in self.timers
+            ]
+        }
+
+        try:
+            SETTINGS_DIR.mkdir(parents=True, exist_ok=True)
+
+            with SETTINGS_FILE.open("w", encoding="utf-8") as file:
+                json.dump(data, file, indent=4, ensure_ascii=False)
+
+        except OSError as error:
+            messagebox.showerror(
+                "Save Error",
+                f"Could not save settings:\n{error}",
+                parent=self
+            )
+    def on_close(self):
+
+        self.save_settings()
+
+        for timer in self.timers:
+            timer.pause_timer()
+
+        self.destroy()
+        
     def refresh_layout(self):
 
         for index, timer in enumerate(self.timers):
