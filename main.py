@@ -529,6 +529,30 @@ class MultiTimerApp(tk.Tk):
             12
         ).pack(side="right", padx=(0, 10), ipady=7)
 
+        # Bulk timer controls
+        bulk_controls = tk.Frame(self, bg=BG)
+        bulk_controls.pack(fill="x", padx=25, pady=(0, 10))
+
+        tk.Label(
+            bulk_controls,
+            text="All Timers",
+            font=("Segoe UI", 11, "bold"),
+            fg=MUTED,
+            bg=BG
+        ).pack(side="left", padx=(0, 12))
+
+        create_button(
+            bulk_controls, "Start All", self.start_all, BLUE, 12
+        ).pack(side="left", padx=(0, 8), ipady=5)
+
+        create_button(
+            bulk_controls, "Pause All", self.pause_all, "#D97706", 12
+        ).pack(side="left", padx=(0, 8), ipady=5)
+
+        create_button(
+            bulk_controls, "Reset All", self.reset_all, "#DC2626", 12
+        ).pack(side="left", ipady=5)
+
         # Footer
         footer = tk.Frame(self, bg=BG)
         footer.pack(side="bottom", fill="x", padx=25, pady=12)
@@ -637,6 +661,28 @@ class MultiTimerApp(tk.Tk):
         self.timers.append(timer)
         self.refresh_layout()
         return timer
+
+    def start_all(self):
+        for timer in self.timers:
+            timer.start_timer()
+
+    def pause_all(self):
+        for timer in self.timers:
+            timer.pause_timer()
+
+    def reset_all(self):
+        if not self.timers:
+            return
+
+        if not messagebox.askyesno(
+            "Reset All Timers",
+            "Reset all timers to their original durations?",
+            parent=self
+        ):
+            return
+
+        for timer in self.timers:
+            timer.reset_timer()
 
     def duplicate_timer(self, source):
         # A duplicate starts paused at the configured full duration.
