@@ -461,6 +461,8 @@ class MultiTimerApp(tk.Tk):
         self.timers = []
         self.timer_count = 0
         self.max_timers = 6
+        self.mini_window = None
+        self.mini_after_id = None
 
         self.create_styles()
         self.create_layout()
@@ -509,6 +511,14 @@ class MultiTimerApp(tk.Tk):
             BLUE,
             14
         ).pack(side="right", ipady=7)
+
+        create_button(
+            header,
+            "Mini Mode",
+            self.open_mini_mode,
+            BORDER,
+            12
+        ).pack(side="right", padx=(0, 10), ipady=7)
 
         # Footer
         footer = tk.Frame(self, bg=BG)
@@ -706,8 +716,84 @@ class MultiTimerApp(tk.Tk):
                 f"Could not save settings:\n{error}",
                 parent=self
             )
+    def open_mini_mode(self):
+        if self.mini_window is not None:
+            self.mini_window.deiconify()
+            self.mini_window.lift()
+            return
+
+        self.mini_window = tk.Toplevel(self)
+        self.mini_window.title("MultiTimer Pro - Mini")
+        self.mini_window.geometry("300x165")
+        self.mini_window.configure(bg=BG)
+        self.mini_window.resizable(False, False)
+        self.mini_window.attributes("-topmost", True)
+
+        self.mini_name = tk.Label(
+            self.mini_window, text="No active timers",
+            font=("Segoe UI", 11, "bold"), fg=MUTED, bg=BG,
+            wraplength=280
+        )
+        self.mini_name.pack(pady=(8, 0))
+
+        self.mini_time = tk.Label(
+            self.mini_window, text="--:--:--",
+            font=("Segoe UI", 30, "bold"), fg=WHITE, bg=BG
+        )
+        self.mini_time.pack()
+
+        create_button(
+            self.mini_window,
+            "Back to Dashboard",
+            self.close_mini_mode,
+            BLUE,
+            20
+        ).pack(pady=(5, 8), ipady=3)
+
+        self.mini_window.protocol("WM_DELETE_WINDOW", self.close_mini_mode)
+        self.update_mini_mode()
+        self.withdraw()
+
+    def update_mini_mode(self):
+        self.mini_after_id = None
+        if self.mini_window is None:
+            return
+
+        now = time.monotonic()
+        active = [timer for timer in self.timers
+                  if timer.running and timer.deadline is not None
+                  and timer.deadline > now]
+
+        if active:
+            nearest = min(active, key=lambda timer: timer.deadline)
+            total = math.ceil(max(0, nearest.deadline - now))
+            hours, remainder = divmod(total, 3600)
+            minutes, seconds = divmod(remainder, 60)
+            name = nearest.name_entry.get().strip() or "Timer"
+            self.mini_name.config(text=name)
+            self.mini_time.config(text=f"{hours:02d}:{minutes:02d}:{seconds:02d}")
+        else:
+            self.mini_name.config(text="No active timers")
+            self.mini_time.config(text="--:--:--")
+
+        self.mini_after_id = self.after(100, self.update_mini_mode)
+
+    def close_mini_mode(self, restore_dashboard=True):
+        if self.mini_after_id is not None:
+            self.after_cancel(self.mini_after_id)
+            self.mini_after_id = None
+
+        if self.mini_window is not None:
+            self.mini_window.destroy()
+            self.mini_window = None
+
+        if restore_dashboard:
+            self.deiconify()
+            self.lift()
+
     def on_close(self):
 
+        self.close_mini_mode(restore_dashboard=False)
         self.save_settings()
 
         for timer in self.timers:
