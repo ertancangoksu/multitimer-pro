@@ -37,7 +37,7 @@ def create_button(parent, text, command, color, width=8):
 
 class TimerCard(tk.Frame):
 
-    def __init__(self, parent, name, on_remove):
+    def __init__(self, parent, name, on_remove, on_duplicate):
         super().__init__(
             parent,
             bg=PANEL,
@@ -51,6 +51,7 @@ class TimerCard(tk.Frame):
         self.after_id = None
         self.deadline = None
         self.on_remove = on_remove
+        self.on_duplicate = on_duplicate
         self.alarm_enabled = tk.BooleanVar(value=True)
 
         self.create_widgets()
@@ -85,6 +86,14 @@ class TimerCard(tk.Frame):
             "#991B1B",
             6
         ).pack(side="right")
+
+        create_button(
+            header,
+            "Duplicate",
+            lambda: self.on_duplicate(self),
+            BORDER,
+            10
+        ).pack(side="right", padx=(0, 5))
 
         # Duration inputs
         input_frame = tk.Frame(self, bg=PANEL)
@@ -621,11 +630,24 @@ class MultiTimerApp(tk.Tk):
         timer = TimerCard(
             self.timer_frame,
             f"Timer {self.timer_count:02d}",
-            self.remove_timer
+            self.remove_timer,
+            self.duplicate_timer
         )
 
         self.timers.append(timer)
         self.refresh_layout()
+        return timer
+
+    def duplicate_timer(self, source):
+        # A duplicate starts paused at the configured full duration.
+        data = source.get_timer_data()
+        name = data["name"].strip() or "Timer"
+        data["name"] = f"{name} (Copy)"
+        data["remaining_seconds"] = data["initial_seconds"]
+
+        timer = self.add_timer()
+        if timer is not None:
+            timer.restore_timer_data(data)
 
     def remove_timer(self, timer):
 
